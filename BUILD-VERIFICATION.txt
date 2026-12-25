@@ -1,0 +1,29 @@
+제작 기준일: 2026-12-24 (한국)
+실제로 수행한 검증:
+- AAPT2 리소스 컴파일 및 링크: 성공.
+- ECJ Java 8 타깃 컴파일: 성공.
+- D8 Android DEX 생성: 성공.
+- zipalign 정렬 검증: 성공.
+- apksigner 서명 검증: 성공 (APK signature scheme v3).
+- AAPT manifest 조회: 앱 이름, 메인 액티비티, API 30~ / target 35, 인터넷 권한 확인.
+- ZIP 내부 파일 무결성 검사: 성공.
+- 실기기 설치/실행, 다운로드·재생: 미검증.
+- Gradle 및 GitHub Actions 빌드: 미검증.
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): false
+Verified using v3 scheme (APK Signature Scheme v3): true
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=Video Archive Personal, O=Personal App, C=KR
+Signer #1 certificate SHA-256 digest: 761e9901735316347eb1d61e5286be849ff1ae1859c5c852ae8a1c2ec2155e12
+Signer #1 certificate SHA-1 digest: 34d17cd1305ad104668b2c7ee61b37b584e545ba
+Signer #1 certificate MD5 digest: e3acc5cdfbc3866e72c833a0c1b3c58e
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 3072
+Signer #1 public key SHA-256 digest: 32d555d467567d800d87774cd1e6254ebb1a1721022ad9eda31be4fb08816290
+Signer #1 public key SHA-1 digest: c5f077d72dc75878552426f9207e8c79fc4d7487
+Signer #1 public key MD5 digest: 06cee9334969396035a6090ddff7f8b0
+3e6c139fdf06ef8452d90d603d1abc5c19804fe8e360597269b55bf8cf42acc3  VideoArchive-v1.0.apk
