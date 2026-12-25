@@ -1,0 +1,75 @@
+name: Video to MP3 APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [mp3-converter]
+    paths:
+      - 'mp3-converter/**'
+      - '.github/workflows/video-to-mp3.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+      - name: Build ARM64 LAME and JNI
+        shell: bash
+        working-directory: mp3-converter
+        run: |
+          set -euxo pipefail
+          TOOLCHAIN="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64"
+          export CC="$TOOLCHAIN/bin/aarch64-linux-android29-clang"
+          export AR="$TOOLCHAIN/bin/llvm-ar" RANLIB="$TOOLCHAIN/bin/llvm-ranlib" STRIP="$TOOLCHAIN/bin/llvm-strip"
+          curl --fail --location --retry 3 https://deb.debian.org/debian/pool/main/l/lame/lame_3.100.orig.tar.gz -o /tmp/lame.tar.gz
+          echo "83e260acbe4389b54fe08e0bdbf7cddb  /tmp/lame.tar.gz" | md5sum --check
+          mkdir -p /tmp/lame-src
+          tar -xzf /tmp/lame.tar.gz --strip-components=1 -C /tmp/lame-src
+          pushd /tmp/lame-src
+          CFLAGS="-O2 -fPIC -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types" ac_cv_func_malloc_0_nonnull=yes ac_cv_func_realloc_0_nonnull=yes ./configure --host=aarch64-linux-android --disable-shared --enable-static --disable-frontend --disable-decoder
+          make -j2
+          popd
+          NATIVE="$PWD/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$NATIVE" app/src/main/assets
+          "$CC" -shared -Wl,-soname,libmp3lame.so -Wl,-z,max-page-size=16384 -Wl,--no-undefined -Wl,--whole-archive /tmp/lame-src/libmp3lame/.libs/libmp3lame.a -Wl,--no-whole-archive -lm -o "$NATIVE/libmp3lame.so"
+          "$CC" -O2 -fPIC -shared -Wl,-z,max-page-size=16384 -Wl,--no-undefined -I/tmp/lame-src/include app/src/main/cpp/mp3bridge.c -L"$NATIVE" -lmp3lame -o "$NATIVE/libmp3bridge.so"
+          "$TOOLCHAIN/bin/llvm-readelf" -h "$NATIVE/libmp3bridge.so"
+          "$TOOLCHAIN/bin/llvm-readelf" -d "$NATIVE/libmp3bridge.so" | grep libmp3lame.so
+          cp /tmp/lame-src/COPYING app/src/main/assets/LAME-LICENSE.txt
+          cp README.md app/src/main/assets/ABOUT.txt
+      - name: Build APK
+        working-directory: mp3-converter
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify and name APK
+        working-directory: mp3-converter
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/VideoToMP3-v1.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/VideoToMP3-v1.0.apk
+          unzip -l dist/VideoToMP3-v1.0.apk | grep 'lib/arm64-v8a/libmp3bridge.so'
+          unzip -l dist/VideoToMP3-v1.0.apk | grep 'lib/arm64-v8a/libmp3lame.so'
+          sha256sum dist/VideoToMP3-v1.0.apk > dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VideoToMP3-v1.0
+          path: mp3-converter/dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LAME-3.100-source
+          path: /tmp/lame.tar.gz
+          if-no-files-found: error
