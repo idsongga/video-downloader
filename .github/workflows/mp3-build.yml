@@ -1,0 +1,54 @@
+name: MP3 Converter Android APK
+on:
+  push:
+    branches: [mp3-converter-android]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: 'false'
+      - name: Install SDK and NDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
+      - name: Build offline ARM64 conversion engine
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.2.13676358" bash android-native/scripts/build-engine.sh
+      - name: Build APK
+        run: gradle --no-daemon -p android-native :app:assembleDebug
+      - name: Verify APK package and signature
+        run: |
+          mkdir -p deliverable
+          cp android-native/app/build/outputs/apk/debug/app-debug.apk deliverable/MP3-Converter-v1.0.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs deliverable/MP3-Converter-v1.0.apk | tee deliverable/signature.txt
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 deliverable/MP3-Converter-v1.0.apk | tee deliverable/alignment.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging deliverable/MP3-Converter-v1.0.apk | tee deliverable/package.txt
+          unzip -t deliverable/MP3-Converter-v1.0.apk
+          unzip -l deliverable/MP3-Converter-v1.0.apk | grep 'lib/arm64-v8a/libffmpeg.so'
+          cp android-native/.native-build/engine-elf.txt deliverable/
+          (cd deliverable && sha256sum MP3-Converter-v1.0.apk > SHA256.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MP3-Converter-Android
+          path: deliverable
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Corresponding-engine-source
+          path: |
+            android-native/.native-build/lame.tar.gz
+            android-native/.native-build/ffmpeg.tar.xz
+            android-native/.native-build/source-SHA256.txt
+            android-native/scripts/build-engine.sh
+          include-hidden-files: true
